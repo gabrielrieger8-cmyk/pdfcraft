@@ -3,7 +3,10 @@
 //! ```text
 //! cargo run -p pdfcraft-ui-egui --example shot -- out.png [file.pdf] [--size 1440x900] [--scale 2] [--page 3 --panel pages …]
 //! ```
-//! `--width N` downscales the image to N pixels wide (README screenshots). Any other
+//! `--width N` downscales the image to N pixels wide (README screenshots). `--menu TITLE` opens
+//! that menu of the menu bar before the shot, and `--hover ROW` puts the pointer on one of its
+//! rows. `--click LABEL` clicks the control with that accessible name (a drop-down list, a
+//! button) and `--point LABEL` puts the pointer on one, after any menu. Any other
 //! `--key value` pair is passed to `PdfCraftApp::set_option`
 //! (the same verbs as the desktop app's command-line flags and the future control channel).
 //! `--ocr-verify on` ignores any file and instead builds a synthetic scanned page, recognizes
@@ -67,6 +70,8 @@ fn main() -> Result<(), String> {
     let (mut size, mut scale) = (egui::vec2(1440.0, 900.0), 2.0f32);
     let mut width: Option<u32> = None;
     let mut ocr_verify = false;
+    let (mut menu, mut hover) = (None, None);
+    let (mut click, mut point) = (None, None);
     while let Some(a) = args.next() {
         match a.strip_prefix("--") {
             Some("size") => {
@@ -77,6 +82,10 @@ fn main() -> Result<(), String> {
             Some("scale") => scale = args.next().and_then(|v| v.parse().ok()).ok_or("bad --scale")?,
             Some("width") => width = Some(args.next().and_then(|v| v.parse().ok()).ok_or("bad --width")?),
             Some("ocr-verify") => ocr_verify = args.next().is_some_and(|v| v == "on"),
+            Some("menu") => menu = args.next(),
+            Some("hover") => hover = args.next(),
+            Some("click") => click = args.next(),
+            Some("point") => point = args.next(),
             Some(k) => opts.push((k.to_string(), args.next().unwrap_or_default())),
             None => file = Some(a),
         }
@@ -115,6 +124,31 @@ fn main() -> Result<(), String> {
             }
         }
         std::thread::sleep(Duration::from_millis(30));
+    }
+    // An open menu, and the pointer on one of its rows.
+    for (label, click) in [(menu, true), (hover, false)] {
+        let Some(label) = label else { continue };
+        use egui_kittest::kittest::Queryable as _;
+        let row = harness.query_by(|n| n.role() == egui::accesskit::Role::MenuItem && n.label().as_deref() == Some(label.as_str()));
+        match row {
+            Some(row) if click => row.click(),
+            Some(row) => row.hover(),
+            None => eprintln!("shot: no menu item \"{label}\""),
+        }
+        harness.run_steps(3);
+    }
+    // A control clicked by its accessible name (a drop-down list opened), then the pointer on
+    // another (one of its rows).
+    for (label, press) in [(click, true), (point, false)] {
+        let Some(label) = label else { continue };
+        use egui_kittest::kittest::Queryable as _;
+        let found = harness.query_all_by_label(label.as_str()).next();
+        match found {
+            Some(node) if press => node.click(),
+            Some(node) => node.hover(),
+            None => eprintln!("shot: nothing is labelled \"{label}\""),
+        }
+        harness.run_steps(3);
     }
     let mut image = harness.render()?;
     if let Some(w) = width.filter(|w| *w < image.width()) {

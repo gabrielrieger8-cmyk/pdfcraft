@@ -179,7 +179,7 @@ impl Card {
         // The same actions on a right click, show large first (and Unlock… for a locked file).
         let at = resp.rect.left_bottom();
         let locked = f.lock.is_some();
-        resp.context_menu(|ui| {
+        crate::widgets::context_menu(&resp, |ui| {
             let item = |ui: &mut egui::Ui, icon: &str, label: &str| {
                 ui.add(egui::Button::image_and_text(icons::image(icon, 15.0, ui.visuals().text_color()), label)).clicked()
             };

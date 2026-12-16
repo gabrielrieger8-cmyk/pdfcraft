@@ -144,7 +144,7 @@ pub(super) fn actions_menu(
         egui::Stroke::NONE,
     ));
     let mut run = None;
-    egui::Popup::menu(resp).show(|ui| {
+    crate::widgets::menu(resp).show(|ui| {
         ui.set_min_width(180.0);
         for (n, id) in item.actions.iter().enumerate() {
             let Some(spec) = pdfcraft_engine::commands::command(id) else { continue };

@@ -29,7 +29,12 @@ fn assert_window_stack_graph(root: &std::path::Path, name: &str, version: &str) 
     // which the root-manifest assertion below checks. A path entry carries no remote identity
     // to verify, so this test does not claim the resolved code is the published fork.
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("root Cargo.toml");
-    assert!(!manifest.contains(&format!("{name} = {{ path = \"vendor/")), "vendor/{name} must not be a published path patch");
+    // The one in-tree path source: `vendor/winit-wheel`, the reviewed winit fork revision plus
+    // the local Wayland wheel fix (see `vendor/README.md` and `tests/it/vendor_graph.rs`). The
+    // retained `vendor/<name>` provenance copies still must not be path patches.
+    let wheel = name == "winit" && manifest.contains("winit = { path = \"vendor/winit-wheel\" }");
+    assert!(wheel || !manifest.contains(&format!("{name} = {{ path = \"vendor/")), "vendor/{name} must not be a published path patch");
+    assert!(!manifest.contains(&format!("{name} = {{ path = \"vendor/{name}\" }}")), "the retained vendor/{name} copy must not be a path patch");
     package
 }
 

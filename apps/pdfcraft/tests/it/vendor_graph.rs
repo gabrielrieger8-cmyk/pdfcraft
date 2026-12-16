@@ -44,11 +44,36 @@ fn assert_resolved(name: &str, version: &str, url: &str, rev: &str) {
     assert!(!manifest.contains(&format!("{name} = {{ path = \"vendor/")), "vendor/{name} cannot stay a published path patch");
 }
 
+/// winit is the one window-stack crate built from this tree: `vendor/winit-wheel`, the reviewed
+/// fork revision plus the local Wayland wheel fix (`wheel_lines`, the wheel's real travel instead
+/// of one line per event). It is an in-tree copy, so the graph still does not depend on a
+/// developer's checkout, which is what refusing a path source protects. The checks: the lockfile
+/// has no remote source for it, the manifest names exactly that directory, the copy carries the
+/// fix, and `vendor/README.md` records the fork revision it was taken from.
+fn assert_wheel_patched_winit() {
+    let package = locked("winit");
+    assert!(package.lines().any(|line| line.trim() == "version = \"0.30.13\""), "winit must resolve to 0.30.13: {package}");
+    assert!(
+        !package.lines().any(|line| line.trim().starts_with("source = ")),
+        "winit must come from vendor/winit-wheel, not a remote source: {package}"
+    );
+    let manifest = std::fs::read_to_string(root().join("Cargo.toml")).expect("root Cargo.toml");
+    assert!(manifest.contains("winit = { path = \"vendor/winit-wheel\" }"), "winit must be the in-tree wheel-patched copy");
+    assert!(!manifest.contains("winit = { path = \"vendor/winit\" }"), "the retained vendor/winit copy is provenance, never a path patch");
+    let scroll = std::fs::read_to_string(root().join("vendor/winit-wheel/src/platform_impl/linux/wayland/seat/pointer/scroll.rs"))
+        .expect("vendor/winit-wheel scroll.rs");
+    assert!(scroll.contains("fn wheel_lines("), "vendor/winit-wheel lost the wheel fix");
+    let readme = std::fs::read_to_string(root().join("vendor/README.md")).expect("vendor/README.md");
+    for marker in ["winit-wheel", "a517b3846ee8457d84ee4975110bfda6797c44dc", "wheel_lines"] {
+        assert!(readme.contains(marker), "vendor/README.md lost the winit-wheel provenance: {marker}");
+    }
+}
+
 /// Regression test: the resolved window stack points at the reviewed forks and the retained vendor provenance
 /// files remain.
 #[test]
 fn vendor_provenance_window_stack_graph_is_resolved() {
-    assert_resolved("winit", "0.30.13", "https://github.com/storytold/winit.git", "a517b3846ee8457d84ee4975110bfda6797c44dc");
+    assert_wheel_patched_winit();
     assert_resolved("egui-wgpu", "0.37.0", "https://github.com/storytold/egui.git", "725a39fca940f77149ffbb9c58eef405a16997bc");
     // Retained provenance: the audited copies and their recorded W1–W13 / E2+E3 rows.
     let readme = std::fs::read_to_string(root().join("vendor/README.md")).expect("vendor/README.md");

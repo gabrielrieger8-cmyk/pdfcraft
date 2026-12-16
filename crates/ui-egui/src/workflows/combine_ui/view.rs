@@ -105,7 +105,7 @@ pub(crate) fn page(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 app.views.iter().enumerate().filter_map(|(i, _)| crate::canvas::tab_label(app, i).map(|name| (i, name))).collect();
             let response = ui.add_enabled_ui(!open_docs.is_empty(), |ui| widgets::icon_pill(ui, "file-plus", tl!("Add open documents"), false)).inner;
             response.clone().on_disabled_hover_text(tl!("No documents are open"));
-            egui::Popup::menu(&response).show(|ui| {
+            crate::widgets::menu(&response).show(|ui| {
                 if open_docs.len() > 1 && ui.button(tl!("All open documents")).clicked() {
                     app.add_open_documents(&open_docs.iter().map(|(i, _)| *i).collect::<Vec<_>>());
                     ui.close();
@@ -617,7 +617,7 @@ fn add_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     if main.clicked() {
         app.combine_dialog();
     }
-    egui::Popup::menu(&more).show(|ui| {
+    crate::widgets::menu(&more).show(|ui| {
         ui.set_min_width(220.0);
         let item = |ui: &mut egui::Ui, icon: &str, label: &str| {
             ui.add(egui::Button::image_and_text(icons::image(icon, 15.0, ui.visuals().text_color()), label))

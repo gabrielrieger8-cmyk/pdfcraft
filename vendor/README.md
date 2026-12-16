@@ -35,6 +35,18 @@ W14–W27 (W14 is opt-in and is not enabled by PdfCraft). `vendor/egui-wgpu` car
 E2 (`surface_fit`) and E3 (`catch_errors`); the egui-wgpu 0.37 fork retains both,
 including its `surface_fit` tests exercised by PdfCraft's behavioral tests.
 
+`vendor/winit-wheel` is the one window-stack crate built from this tree (a local patch, not
+proposed upstream yet): storytold/winit `a517b3846ee8457d84ee4975110bfda6797c44dc` unchanged
+except for the Wayland wheel fix. `seat/pointer/scroll.rs` adds `wheel_lines`, and
+`seat/pointer/mod.rs` reports a wheel's line delta from the axis' continuous value (libinput's
+wheel degrees, 15 to a detent) instead of the discrete count, which is the fallback: a compositor
+that sends one discrete step with every high-resolution fraction of a detent (Hyprland, to a
+`wl_seat` below version 8) made each fraction scroll a whole line. The fork's `.github`
+directory, `examples/` and `docs/res/` (workflow files and images, not code) are left out.
+`scroll.rs` has the unit test; `vendor_graph.rs` checks the graph. The root manifest names it as
+`winit = { path = "vendor/winit-wheel" }`; remove it once the fork carries the fix and pin the
+new revision instead.
+
 Keep both copies while their provenance tests remain in use. Renderer and security
 vendors below retain their independent path patches and licenses.
 

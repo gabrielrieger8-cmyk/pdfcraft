@@ -194,6 +194,14 @@ impl PdfCraftApp {
             window_controls: None,
             system_title_bar: false,
             app_frame_shown: None,
+            // On the web the macOS style is the default: a page in a host's sandboxed frame has no
+            // storage, so no saved preference would ever turn it on there. Desktop builds start
+            // with it off.
+            mac_style: cfg!(target_arch = "wasm32"),
+            glass_top: false,
+            glass_opacity: theme::GLASS_OPACITY_DEFAULT,
+            translucent_window: false,
+            style_applied: None,
             password_prompt: None,
             document_copy: None,
             unlock_prompt: None,
@@ -536,6 +544,13 @@ impl PdfCraftApp {
 }
 
 impl eframe::App for PdfCraftApp {
+    /// A window with a transparent surface starts each frame clear, so only what the interface
+    /// paints translucent (the tab strip) lets the desktop through; any other window keeps
+    /// eframe's colour.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if self.translucent_window { [0.0; 4] } else { egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32() }
+    }
+
     /// While files are dragged over the window the system sends no pointer moves, so egui
     /// would keep the place the pointer entered at: tell it where the pointer really is, so the
     /// page grid can show (and use) the gap under it.
@@ -635,6 +650,7 @@ impl PdfCraftApp {
             }
         }
         self.sync_theme(ctx);
+        self.sync_interface_style(ctx);
         let native = ctx.native_pixels_per_point().unwrap_or(1.0);
         ui_scale::sync(ctx, ui_scale::zoom(self.ui_scale, self.system_text_scale, native), &mut self.ui_scale_applied);
         // Remember user work even if its tab is subsequently closed or Home is selected.

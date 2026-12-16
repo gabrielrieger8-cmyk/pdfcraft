@@ -106,7 +106,7 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         }
                         if panel == RightPanel::Bookmarks && (bm_editable || !info.outline.is_empty()) {
                             let more = icons::button(ui, "ellipsis", 26.0, false, tl!("Bookmark options"));
-                            egui::Popup::menu(&more).show(|ui| {
+                            crate::widgets::menu(&more).show(|ui| {
                                 ui.set_min_width(200.0);
                                 if bm_editable && ui.button(tl!("New bookmarks from structure")).clicked() {
                                     bm_action = Some(BmAction::FromStructure);
@@ -136,7 +136,7 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         }
                         if panel == RightPanel::Layers && !info.layers.is_empty() {
                             let more = icons::button(ui, "ellipsis", 26.0, false, tl!("Layer options"));
-                            egui::Popup::menu(&more).show(|ui| {
+                            crate::widgets::menu(&more).show(|ui| {
                                 ui.set_min_width(200.0);
                                 if ui.button(tl!("Reset to Initial Visibility")).clicked() {
                                     reset_layers = true;
@@ -385,7 +385,7 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                             // A right-click on one of the row's buttons is a right-click on the row:
                             // the union keeps the row's id, so it is one menu either way.
                             let menu = buttons.into_iter().fold(row.response.clone(), |row, button| row | button);
-                            menu.context_menu(|ui| {
+                            crate::widgets::context_menu(&menu, |ui| {
                                 if is_pdf && ui.button(tl!("Open in a new tab")).clicked() {
                                     attachment_action = Some((ai, true));
                                     ui.close();

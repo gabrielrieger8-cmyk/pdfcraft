@@ -529,6 +529,8 @@ impl PdfCraftApp {
             "view.theme.system" => Some(self.theme_preference == ThemePreference::System),
             "view.theme.light" => Some(self.theme_preference == ThemePreference::Light),
             "view.theme.dark" => Some(self.theme_preference == ThemePreference::Dark),
+            "view.mac_style" => Some(self.mac_style),
+            "view.glass_top" => Some(self.glass_top),
             PANEL => Some(panel(command).is_some_and(|p| self.right == Some(p))),
             _ => None,
         };
@@ -603,13 +605,17 @@ impl PdfCraftApp {
         // The mode tabs, search and buttons follow the bar in the same row: it takes its titles'
         // width, less when the row is short, where the menus that don't fit move into its "⋯".
         let fit = (ui.available_width() - ROW_AFTER_MENUS).max(MIN_MENUS_WIDTH);
-        let chosen = craft_menu::MenuBarUi::new(&bar)
-            .gate(gate)
-            .label(&translate)
-            .english(&english)
-            .id(egui::Id::unique("pdfcraft-menu-bar"))
-            .shrink_to_fit(fit)
-            .show(ui);
+        // The shared bar opens its menus itself: in the macOS style interface they take their
+        // rows from the context's style while it shows (see `theme::with_menu_rows`).
+        let chosen = crate::theme::with_menu_rows(&ctx, || {
+            craft_menu::MenuBarUi::new(&bar)
+                .gate(gate)
+                .label(&translate)
+                .english(&english)
+                .id(egui::Id::unique("pdfcraft-menu-bar"))
+                .shrink_to_fit(fit)
+                .show(ui)
+        });
         for command in chosen {
             self.run_menu_command(&ctx, &command);
         }

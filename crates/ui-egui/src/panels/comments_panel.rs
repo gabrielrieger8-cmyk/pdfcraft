@@ -776,7 +776,7 @@ pub(crate) fn header_controls(ui: &mut egui::Ui, info: &DocInfo, view: &mut DocV
         && cv.hidden_colors.is_empty()
         && cv.hidden_checks.is_empty());
     let more = icons::button(ui, "ellipsis", 26.0, false, tl!("More options"));
-    egui::Popup::menu(&more).show(|ui| {
+    crate::widgets::menu(&more).show(|ui| {
         ui.set_min_width(220.0);
         ui.label(egui::RichText::new(tl!("Sort by")).small());
         for (s, label) in [

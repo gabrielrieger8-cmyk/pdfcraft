@@ -284,6 +284,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("view.theme.system", "Use system setting", None, None, Nothing, "settings"),
     c("view.theme.light", "Light gray", None, None, Nothing, "sun"),
     c("view.theme.dark", "Dark gray", None, None, Nothing, "moon"),
+    c("view.mac_style", "macOS style interface", None, None, Nothing, "app-window"),
+    c("view.glass_top", "Translucent tab strip", None, None, Nothing, "blend"),
     // Command+M belongs to Minimize on macOS; Ctrl+M opens Comments elsewhere (#3741).
     CommandSpec { shortcut_on_mac: false, ..c("comment.list", "Comments panel", VIEW, Some(Shortcut::cmd("M")), Document, "message-square-text") },
     c("comment.note", "Add a sticky note", None, None, Annotate, "sticky-note"),

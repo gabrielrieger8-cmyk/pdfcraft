@@ -194,4 +194,13 @@ egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev
 eframe = { git = "https://github.com/storytold/egui.git", rev = "725a39fca940f77149ffbb9c58eef405a16997bc" }
 egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "725a39fca940f77149ffbb9c58eef405a16997bc" }
 egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "725a39fca940f77149ffbb9c58eef405a16997bc" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+# Local patch (gr08): storytold/winit a517b3846ee8457d84ee4975110bfda6797c44dc plus the Wayland
+# wheel fix in `seat/pointer/scroll.rs` (`wheel_lines`): the wheel's real travel instead of one
+# line per event, for compositors that send a discrete step with every high-resolution fraction.
+# It lives in `vendor/winit-wheel`; the retained `vendor/winit` copy is untouched provenance.
+winit = { path = "vendor/winit-wheel" }
+
+# pyxis fork: craft-web-host with `&hostOrigin=` (pyxis frames the app in a sandboxed iframe on
+# another origin). Only this crate is patched; every other craft-libs crate stays upstream's.
+[patch."https://github.com/storytold/craft-libs"]
+craft-web-host = { git = "https://github.com/gabrielrieger8-cmyk/craft-libs.git", rev = "144b5cdf1230c92847f2b1afcffad9ea6a86e30d" }

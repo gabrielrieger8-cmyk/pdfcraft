@@ -234,7 +234,7 @@ pub(super) fn outline_item(
             && let Some(&i) = path.last()
         {
             let current = cx.current;
-            resp.context_menu(|ui| {
+            crate::widgets::context_menu(&resp, |ui| {
                 let mut pick = |ui: &mut egui::Ui, label: &str, enabled: bool, a: BmAction| {
                     if ui.add_enabled(enabled, egui::Button::new(tl!(label))).clicked() {
                         *cx.action = Some(a);

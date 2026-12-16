@@ -145,7 +145,7 @@ pub(crate) fn preferences_section_with_context(
     ctx.label(ui, tl_ctx!("theme", "Appearance"), theme::semibold(13.0), t.text);
     ui.horizontal(|ui| {
         let label = ctx.label(ui, tl!("Appearance mode"), theme::regular(13.0), t.text);
-        let combo = craft_ui::ComboBox::from_id_salt("appearance-mode").selected_text(tl!(mode_label(app.theme_preference))).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo("appearance-mode").selected_text(tl!(mode_label(app.theme_preference))).show_ui(ui, |ui| {
             for preference in [ThemePreference::System, ThemePreference::Light, ThemePreference::Dark] {
                 if ui.selectable_label(app.theme_preference == preference, tl!(mode_label(preference))).clicked() {
                     app.execute(mode_command(preference));
@@ -179,8 +179,51 @@ pub(crate) fn preferences_section_with_context(
         ctx.scroll_if_first_match(&dark_resp, dark_matches);
     });
     ui.add_space(4.0);
+    interface_style(ui, app, t, ctx);
+    ui.add_space(4.0);
     // Acrobat's "Highlight existing fields": shared with the toggle in the form bar.
     ctx.checkbox(ui, &mut app.view_defaults.highlight_fields, tl!("Highlight fields"), t);
+}
+
+/// The interface style choices: the macOS style and the translucent tab strip with its opacity.
+fn interface_style(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut crate::dialogs::preferences::PrefSearchContext) {
+    let mut mac = app.mac_style;
+    // In a page there is no window button, and no installed font is read.
+    let about = if cfg!(target_arch = "wasm32") {
+        tl!("Rounded menus and lists with a blue highlight.")
+    } else {
+        tl!(
+            "A round close button at the right of the tab strip, rounded menus and lists with a blue highlight and, where it is installed, the SF Pro interface font."
+        )
+    };
+    let resp = ctx.checkbox(ui, &mut mac, tl!("macOS style interface"), t).on_hover_text(about);
+    if resp.changed() {
+        app.set_mac_style(mac);
+    }
+    // The translucent strip needs a window surface of its own: nothing to offer in a page.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
+    let mut glass = app.glass_top;
+    let resp = ctx.checkbox(ui, &mut glass, tl!("Translucent tab strip"), t).on_hover_text(tl!(
+        "Let the desktop behind the window show through the tab strip, where the desktop blurs it. Takes effect the next time PdfCraft starts."
+    ));
+    if resp.changed() {
+        app.set_glass_top(glass);
+    }
+    if app.glass_top {
+        ui.horizontal(|ui| {
+            let label = ctx.label_primary(ui, tl!("Tab strip opacity"), t);
+            let mut percent = app.glass_opacity;
+            let range = theme::GLASS_OPACITY_MIN..=100;
+            if ui.add(egui::DragValue::new(&mut percent).range(range).suffix("%")).labelled_by(label.id).changed() {
+                app.set_glass_opacity(percent);
+            }
+        });
+        if app.glass_top != app.translucent_window {
+            ctx.label_secondary(ui, tl!("Takes effect the next time PdfCraft starts."), t);
+        }
+    }
 }
 
 #[cfg(test)]

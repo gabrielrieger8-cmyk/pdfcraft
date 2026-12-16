@@ -11,7 +11,10 @@
 //!  --organize on  --fields on  --dialog properties|shortcuts|about  --palette <query>  --home on
 //!  --cover on|off  --default-layout single|continuous|two-up|two-page  --default-continuous on|off  --default-zoom fit-width|fit-page|<percent>  --always-default-view on|off
 //!  --page-gaps on|off  --default-page-gaps on|off  --recent-files 0..50
-//!  --combine-view grid|list  --combine-zoom 60..200`
+//!  --combine-view grid|list  --combine-zoom 60..200
+//!  --mac-style true|false  --glass-top true|false  --glass-opacity 40..100`
+//! (`--glass-top` also decides whether this launch's window gets a transparent surface, which
+//! the saved preference decides otherwise: see `glass.rs`.)
 //! `--combine files…` adds the files to the Combine files tab (File Explorer's "Combine files in
 //! PdfCraft", #585), of the PdfCraft already running when there is one.
 //!
@@ -38,6 +41,7 @@ use pdfcraft_ui_egui::PdfCraftApp;
 mod apple_events;
 mod compositor_gpu;
 mod decorations;
+mod glass;
 mod logging;
 #[cfg(target_os = "windows")]
 mod motion;
@@ -275,7 +279,9 @@ fn main() -> eframe::Result {
         single_instance::Claim::Alone => None,
     };
     let choice = renderer_choice(std::env::var("PDFCRAFT_RENDERER").ok().as_deref());
-    let launch = Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged };
+    // The translucent tab strip needs a transparent surface, chosen with the window (src/glass.rs).
+    let translucent = glass::wanted(settings_dir().as_deref(), &options);
+    let launch = Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged, translucent };
     // Finder, Open With and the Dock deliver files as Apple events, not arguments; catch the one
     // that launched us as well as later ones. Lives until the event loop returns.
     #[cfg(target_os = "macos")]
@@ -285,7 +291,7 @@ fn main() -> eframe::Result {
     let first = if choice == RendererChoice::Gl { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
     let result = eframe::run_native(
         "PdfCraft",
-        native_options(launch.integrated, launch.window_controls.is_some(), first),
+        with_surface(native_options(launch.integrated, launch.window_controls.is_some(), first), launch.translucent),
         app_creator(
             launch.clone(),
             Rc::clone(&started),
@@ -303,7 +309,7 @@ fn main() -> eframe::Result {
             log::error!("the GPU renderer (wgpu) didn't start: {e}. Starting with OpenGL instead; set PDFCRAFT_RENDERER=gl to skip wgpu.");
             eframe::run_native(
                 "PdfCraft",
-                native_options(launch.integrated, launch.window_controls.is_some(), eframe::Renderer::Glow),
+                with_surface(native_options(launch.integrated, launch.window_controls.is_some(), eframe::Renderer::Glow), launch.translucent),
                 app_creator(
                     launch,
                     started,
@@ -383,6 +389,15 @@ fn native_options(integrated: bool, app_frame: bool, renderer: eframe::Renderer)
     native
 }
 
+/// `native` with a transparent window surface when the translucent tab strip is wanted: the
+/// compositor then shows (and may blur) what is behind the pixels the app paints translucent.
+fn with_surface(mut native: eframe::NativeOptions, translucent: bool) -> eframe::NativeOptions {
+    if translucent {
+        native.viewport = native.viewport.with_transparent(true);
+    }
+    native
+}
+
 /// What the command line asked for, kept so a second run (with OpenGL) can start the same way.
 #[derive(Clone)]
 struct Launch {
@@ -396,6 +411,8 @@ struct Launch {
     /// The window buttons the app draws, when the desktop leaves the frame to it.
     window_controls: Option<pdfcraft_ui_egui::window_controls::Layout>,
     two_paged: bool,
+    /// The window has a transparent surface, for the translucent tab strip.
+    translucent: bool,
 }
 
 /// Whether the window is a native Wayland one (not X11 or XWayland).
@@ -458,7 +475,7 @@ fn app_creator<'a>(
     instance: Option<&'a single_instance::Server>,
     #[cfg(target_os = "macos")] apple_events: &'a apple_events::AppleEvents,
 ) -> eframe::AppCreator<'a> {
-    let Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged } = launch;
+    let Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged, translucent } = launch;
     Box::new(move |cc| {
         started.set(true);
         let mut app = PdfCraftApp::new();
@@ -473,6 +490,7 @@ fn app_creator<'a>(
         }
         app.window_state = pdfcraft_ui_egui::window_state::WindowState::started_with(cc.storage);
         app.integrated_titlebar = integrated;
+        app.translucent_window = translucent;
         app.window_controls = window_controls;
         app.system_text_scale = text_scale::system();
         // Windows' Animation effects setting, which Preferences ▸ Animation effects follows unless

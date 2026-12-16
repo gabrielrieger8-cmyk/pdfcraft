@@ -17,7 +17,7 @@ pub(super) fn page_tools(ui: &mut egui::Ui, enabled: bool) -> Option<&'static st
     let mut picked = None;
     ui.add_enabled_ui(enabled, |ui| {
         let more = icons::button(ui, "ellipsis", 26.0, false, tl!("Page tools"));
-        egui::Popup::menu(&more).show(|ui| {
+        crate::widgets::menu(&more).show(|ui| {
             ui.set_min_width(260.0);
             for (id, label) in tools {
                 let Some(spec) = pdfcraft_engine::commands::command(id) else { continue };
@@ -193,7 +193,7 @@ pub(super) fn pages(
                     *nav = Some(Nav::Page(i));
                 }
             }
-            resp.context_menu(|ui| {
+            crate::widgets::context_menu(&resp, |ui| {
                 // A page outside the selection becomes the selection, as in the organize grid.
                 if !view.target_pages().contains(&i) {
                     view.click_page(i, egui::Modifiers::NONE, true);

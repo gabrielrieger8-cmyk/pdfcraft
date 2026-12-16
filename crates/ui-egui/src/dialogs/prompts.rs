@@ -106,7 +106,15 @@ pub(super) fn save_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.label(egui::RichText::new(tl!("Your changes will be lost if you don't save them.")).color(t.text_muted));
         ui.add_space(14.0);
+        // The answers end at the right edge; in the macOS style interface the row is centred, by
+        // the width it had in the last frame.
+        let row = ui.scope_id().with("save_prompt_answers");
+        let last: f32 = ui.data(|d| d.get_temp(row)).unwrap_or(0.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if t.mac {
+                ui.add_space(((ui.available_width() - last) / 2.0).max(0.0));
+            }
+            let start = ui.cursor().right();
             let chosen = app.save_prompt_button;
             if widgets::pill_button_marked(ui, tl!("Save"), true, chosen == PromptButton::Save).clicked() {
                 choice = Some(Some(true));
@@ -114,10 +122,12 @@ pub(super) fn save_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             if widgets::pill_button_marked(ui, tl!("Cancel"), false, chosen == PromptButton::Cancel).clicked() {
                 choice = Some(None);
             }
-            ui.add_space(24.0);
+            ui.add_space(if t.mac { 8.0 } else { 24.0 });
             if widgets::pill_button_marked(ui, tl!("Don't save"), false, chosen == PromptButton::DontSave).clicked() {
                 choice = Some(Some(false));
             }
+            let width = start - ui.min_rect().left();
+            ui.data_mut(|d| d.insert_temp(row, width));
         });
     });
     if choice.is_none() && modal.should_close() {

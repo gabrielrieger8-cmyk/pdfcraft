@@ -152,7 +152,7 @@ pub(crate) fn panel(
     ui.spacing_mut().combo_height = 360.0;
     let width = ui.available_width();
     let font_resp = outlined(ui, |ui| {
-        craft_ui::ComboBox::from_id_salt("format-font")
+        crate::widgets::combo("format-font")
             .selected_text(fonts.shown.as_str())
             .width(width)
             .show_ui(ui, |ui| {
@@ -290,7 +290,7 @@ pub(crate) fn panel(
             .inner
             .on_disabled_hover_text(format!("{} — {}", tl!("Alignment"), tl!("Planned")));
         let align = flyout(ui, t, align);
-        egui::Popup::menu(&align).show(|ui| {
+        crate::widgets::menu(&align).show(|ui| {
             ui.horizontal(|ui| {
                 for (a, icon, tip) in [
                     (TextAlign::Left, "align-left", tl!("Align left")),
@@ -360,7 +360,7 @@ pub(crate) fn panel(
                 // The column is `half` wide in every language: a longer "Auto" is cut short (the
                 // menu and the tooltip have it whole).
                 ui.set_max_width(half);
-                let spacing_resp = craft_ui::ComboBox::from_id_salt("format-line-spacing")
+                let spacing_resp = crate::widgets::combo("format-line-spacing")
                     .selected_text(centred(ui, &shown))
                     .width(half)
                     .wrap_mode(egui::TextWrapMode::Truncate)
@@ -516,7 +516,7 @@ fn number_with_presets(ui: &mut egui::Ui, n: Number<'_>, presets: &[f64], width:
         let field = ui.add_sized([(width - PRESET_LIST - 2.0).max(30.0), 26.0], field).labelled_by(label.0);
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, ui.is_enabled(), label.1));
         let list = preset_arrow(ui, label.1);
-        egui::Popup::menu(&list).show(|ui| {
+        crate::widgets::menu(&list).show(|ui| {
             for &v in presets {
                 if ui.selectable_label(*n.value == v, number(v)).clicked() {
                     *n.value = v;
@@ -592,7 +592,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
         }
         let before = *size;
         let list = preset_arrow(ui, tl!("Font size"));
-        egui::Popup::menu(&list).show(|ui| {
+        crate::widgets::menu(&list).show(|ui| {
             for value in SIZES {
                 if ui.selectable_label(*size == value, format!("{value} pt")).clicked() {
                     if mixed || *size != value {

@@ -415,7 +415,7 @@ pub(super) fn organize_grid(
                     open_page = Some(i);
                 }
                 // Right-click: Extract, Replace, Cut, Copy, Paste (on the selection, or this page).
-                resp.context_menu(|ui| {
+                crate::widgets::context_menu(&resp, |ui| {
                     if !view.selected.contains(&i) {
                         view.selected = [i].into();
                         view.go_to_page(i);

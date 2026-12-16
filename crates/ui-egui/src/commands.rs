@@ -363,6 +363,16 @@ impl PdfCraftApp {
             "view.theme.system" => self.set_theme_preference(ThemePreference::System),
             "view.theme.light" => self.set_theme_preference(ThemePreference::Light),
             "view.theme.dark" => self.set_theme_preference(ThemePreference::Dark),
+            "view.mac_style" => self.set_mac_style(!self.mac_style),
+            // A page has no window surface of its own to make transparent.
+            "view.glass_top" if cfg!(target_arch = "wasm32") => self.notify_tr("The translucent tab strip is for the desktop app."),
+            "view.glass_top" => {
+                self.set_glass_top(!self.glass_top);
+                // The window's surface is chosen when the window is created.
+                if self.glass_top != self.translucent_window {
+                    self.notify_tr("The translucent tab strip changes the next time PdfCraft starts.");
+                }
+            }
             "view.fit_visible" => {
                 if let Some(i) = self.active
                     && let Err(e) = self.fit_visible(i)

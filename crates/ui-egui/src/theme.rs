@@ -66,6 +66,10 @@ pub struct Tokens {
     pub badge_new: Color32,
     pub page_shadow: Color32,
     pub radius: u8,
+    /// The macOS style interface preference is on (see [`set_mac_style`]).
+    pub mac: bool,
+    /// The alpha of the translucent tab strip's tint, when it is translucent (see [`set_glass`]).
+    pub glass: Option<u8>,
 }
 
 impl Tokens {
@@ -94,6 +98,8 @@ impl Tokens {
                 badge_new: Color32::from_rgb(0x1B, 0x63, 0xE0),
                 page_shadow: Color32::from_black_alpha(34),
                 radius: 6,
+                mac: false,
+                glass: None,
             },
             ThemeKind::Dark => Self {
                 kind,
@@ -118,6 +124,8 @@ impl Tokens {
                 badge_new: Color32::from_rgb(0x3D, 0x7D, 0xEE),
                 page_shadow: Color32::from_black_alpha(120),
                 radius: 6,
+                mac: false,
+                glass: None,
             },
         }
     }
@@ -130,6 +138,167 @@ impl Tokens {
     pub fn dark(&self) -> bool {
         self.kind == ThemeKind::Dark
     }
+
+    /// The tokens of `kind` in this context's interface style: the macOS style and the translucent
+    /// tab strip, when their preferences are on (see [`set_mac_style`] and [`set_glass`]).
+    pub fn styled(ctx: &egui::Context, kind: ThemeKind) -> Self {
+        let mut t = Self::for_kind(kind);
+        t.mac = mac_style(ctx);
+        t.glass = glass_alpha(ctx);
+        if t.mac {
+            // The system blue of the macOS style, the same in both themes, and what goes with it.
+            t.accent = MAC_HIGHLIGHT;
+            t.badge_new = MAC_HIGHLIGHT;
+            (t.accent_text, t.accent_soft, t.selected) = if t.dark() {
+                (Color32::from_rgb(0x66, 0xB8, 0xFF), Color32::from_rgb(0x1C, 0x3A, 0x5C), Color32::from_rgb(0x1F, 0x44, 0x6E))
+            } else {
+                (Color32::from_rgb(0x00, 0x6A, 0xD6), Color32::from_rgb(0xE0, 0xF0, 0xFF), Color32::from_rgb(0xD6, 0xEA, 0xFF))
+            };
+            // Hairlines: the lines between the strip, the bars and the panels stay quiet.
+            t.divider = if t.dark() { Color32::from_rgb(0x2F, 0x2F, 0x34) } else { Color32::from_rgb(0xEE, 0xEE, 0xF0) };
+        }
+        t
+    }
+
+    /// The fill of the tab strip: the title-bar colour, or with the translucent tab strip a tint
+    /// of it that lets the desktop behind the window show through.
+    pub fn top_fill(&self) -> Color32 {
+        match self.glass {
+            Some(alpha) => {
+                let [r, g, b, _] = self.titlebar.to_array();
+                Color32::from_rgba_unmultiplied(r, g, b, alpha)
+            }
+            None => self.titlebar,
+        }
+    }
+}
+
+/// The highlight of the item under the pointer in a macOS style menu, and the accent of that
+/// style: the system blue, the same in both themes.
+pub const MAC_HIGHLIGHT: Color32 = Color32::from_rgb(0x00, 0x88, 0xFF);
+/// Text on [`MAC_HIGHLIGHT`].
+pub const ON_MAC_HIGHLIGHT: Color32 = Color32::WHITE;
+
+/// The least opaque the translucent tab strip's tint can be, in percent, and its default.
+pub const GLASS_OPACITY_MIN: u8 = 40;
+pub const GLASS_OPACITY_DEFAULT: u8 = 90;
+
+fn mac_style_id() -> egui::Id {
+    egui::Id::unique("pdfcraft-mac-style")
+}
+
+fn glass_id() -> egui::Id {
+    egui::Id::unique("pdfcraft-glass")
+}
+
+/// Whether the macOS style interface is on in this context (see [`set_mac_style`]).
+pub fn mac_style(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(mac_style_id())).unwrap_or(false)
+}
+
+/// Records the macOS style interface preference for [`apply`] and the widgets that draw
+/// differently with it. Call [`apply`] after changing it.
+pub fn set_mac_style(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(mac_style_id(), on));
+}
+
+/// The alpha of the translucent tab strip's tint in this context, when the strip is translucent
+/// (see [`set_glass`]).
+pub fn glass_alpha(ctx: &egui::Context) -> Option<u8> {
+    ctx.data(|d| d.get_temp::<u8>(glass_id())).filter(|a| *a > 0)
+}
+
+/// Records the tint of the translucent tab strip for [`apply`]: `Some(opacity)` in percent when
+/// the preference is on and the window has a transparent surface to show through, `None` when
+/// the strip is opaque. Call [`apply`] after changing it.
+pub fn set_glass(ctx: &egui::Context, opacity: Option<u8>) {
+    let alpha = opacity.map_or(0, |p| {
+        let p = u32::from(p.clamp(GLASS_OPACITY_MIN, 100));
+        // Never fully clear, and at 100 % fully opaque.
+        ((p * 255 + 50) / 100) as u8
+    });
+    ctx.data_mut(|d| d.insert_temp(glass_id(), alpha));
+}
+
+/// The style of a macOS style menu or pop-up list, on top of egui's menu style: roomy rows, and
+/// the row under the pointer filled with [`MAC_HIGHLIGHT`] in a rounded bar.
+pub fn mac_menu_style(style: &mut egui::Style) {
+    egui::containers::menu::menu_style(style);
+    mac_menu_rows(style);
+}
+
+/// The rows of [`mac_menu_style`], over a style that already is a menu's.
+fn mac_menu_rows(style: &mut egui::Style) {
+    style.spacing.button_padding = egui::vec2(9.0, 3.0);
+    style.spacing.item_spacing = egui::vec2(6.0, 1.0);
+    let dark = style.visuals.dark_mode;
+    let w = &mut style.visuals.widgets;
+    let radius = CornerRadius::same(5);
+    for state in [&mut w.hovered, &mut w.active, &mut w.open] {
+        state.weak_bg_fill = MAC_HIGHLIGHT;
+        state.bg_fill = MAC_HIGHLIGHT;
+        state.bg_stroke = Stroke::NONE;
+        state.fg_stroke = Stroke::new(1.0, ON_MAC_HIGHLIGHT);
+        state.corner_radius = radius;
+        state.expansion = 0.0;
+    }
+    w.inactive.corner_radius = radius;
+    w.inactive.expansion = 0.0;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, if dark { Color32::from_white_alpha(22) } else { Color32::from_black_alpha(22) });
+    // The highlighted row's text is white: the theme's one text colour must not replace it.
+    style.visuals.override_text_color = None;
+}
+
+/// The style of a drop-down list's pop-up: nothing in the usual interface, and in the macOS
+/// style one the rows of a menu, with the chosen entry marked quietly (the highlight belongs to
+/// the pointer). A pop-up's style starts as a copy of the context's, and this has no context to
+/// ask, so the style says which it is: only [`mac_visuals`] gives the selection the system blue
+/// outline.
+pub fn combo_popup_style(style: &mut egui::Style) {
+    if style.visuals.selection.stroke.color != MAC_HIGHLIGHT {
+        return;
+    }
+    mac_menu_rows(style);
+    let dark = style.visuals.dark_mode;
+    style.visuals.selection.bg_fill = if dark { Color32::from_white_alpha(28) } else { Color32::from_black_alpha(20) };
+    style.visuals.selection.stroke = Stroke::new(1.0, style.visuals.widgets.inactive.fg_stroke.color);
+}
+
+/// The menu style of the day for a pop-up menu: egui's, or the macOS style one.
+pub fn menu_style_for(ctx: &egui::Context) -> egui::style::StyleModifier {
+    if mac_style(ctx) {
+        egui::style::StyleModifier::from(mac_menu_style)
+    } else {
+        egui::style::StyleModifier::from(egui::containers::menu::menu_style)
+    }
+}
+
+/// Runs `show` with the macOS style menu rows in the context's style, when that style is on: a
+/// menu opened by code this crate cannot hand a style to (the shared menu bar) reads the
+/// context's style when its pop-up is created. The style is put back before returning, and
+/// widgets laid out before `show` keep the style they were created with.
+pub fn with_menu_rows<R>(ctx: &egui::Context, show: impl FnOnce() -> R) -> R {
+    if !mac_style(ctx) {
+        return show();
+    }
+    let before = ctx.global_style();
+    ctx.global_style_mut(mac_menu_rows);
+    let out = show();
+    ctx.set_global_style(before);
+    out
+}
+
+/// The macOS style over the visuals `v` of a theme: rounder controls and menus, a hairline
+/// around pop-ups with a soft deep shadow, and the system blue for the selection and focus.
+fn mac_visuals(v: &mut Visuals, t: &Tokens) {
+    let hairline = if t.dark() { Color32::from_white_alpha(38) } else { Color32::from_black_alpha(40) };
+    v.window_stroke = Stroke::new(1.0, hairline);
+    v.window_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(9);
+    v.popup_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(if t.dark() { 130 } else { 60 }) };
+    v.window_shadow = egui::Shadow { offset: [0, 14], blur: 40, spread: 0, color: Color32::from_black_alpha(if t.dark() { 150 } else { 70 }) };
+    v.selection.bg_fill = if t.dark() { Color32::from_rgb(0x1F, 0x4F, 0x80) } else { Color32::from_rgb(0xB5, 0xD7, 0xFF) };
+    v.selection.stroke = Stroke::new(1.5, MAC_HIGHLIGHT);
 }
 
 /// Hover and press amounts for chrome controls. The wash eases in; holding the pointer
@@ -213,7 +382,41 @@ impl CjkPreference {
 /// first for Chinese, Japanese first otherwise). Call it when the language changes; the new
 /// faces take effect next frame.
 pub fn install_fonts_for(ctx: &egui::Context, cjk: CjkPreference) {
-    ctx.set_fonts(installed_font_definitions(cjk));
+    #[cfg_attr(target_arch = "wasm32", expect(unused_mut))]
+    let mut fonts = installed_font_definitions(cjk);
+    #[cfg(not(target_arch = "wasm32"))]
+    if mac_style(ctx)
+        && let Some(faces) = crate::system_fonts::mac_interface_faces()
+    {
+        lead_with_mac_faces(&mut fonts, &faces);
+    }
+    ctx.set_fonts(fonts);
+}
+
+/// The names of the San Francisco faces [`lead_with_mac_faces`] adds.
+pub const MAC_REGULAR: &str = "mac-interface";
+pub const MAC_MEDIUM: &str = "mac-interface-medium";
+pub const MAC_SEMIBOLD: &str = "mac-interface-semibold";
+
+/// Put the user's San Francisco faces first in the interface families (the macOS style
+/// interface): the regular weight leads the proportional family, and the medium and semibold
+/// families lead with their own weight where it is installed, the regular one otherwise.
+/// Everything that was there stays behind them as the fallback, and the monospace family and the
+/// fonts PDFs are written with are untouched.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn lead_with_mac_faces(fonts: &mut FontDefinitions, faces: &crate::system_fonts::MacFaces) {
+    fonts.font_data.insert(MAC_REGULAR.to_owned(), faces.regular.clone());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, MAC_REGULAR.to_owned());
+    for (family, name, face) in [("medium", MAC_MEDIUM, &faces.medium), ("semibold", MAC_SEMIBOLD, &faces.semibold)] {
+        let lead = match face {
+            Some(data) => {
+                fonts.font_data.insert(name.to_owned(), data.clone());
+                name
+            }
+            None => MAC_REGULAR,
+        };
+        fonts.families.entry(FontFamily::Name(family.into())).or_default().insert(0, lead.to_owned());
+    }
 }
 
 /// The name of the installed face [`installed_font_definitions`] may add after the embedded ones.
@@ -429,7 +632,7 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
     // Our saved choice owns the palette; both egui branches receive it below.
     ctx.set_theme(egui::ThemePreference::System);
     let rtl = crate::i18n::current().rtl();
-    let t = Tokens::for_kind(kind);
+    let t = Tokens::styled(ctx, kind);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("pdfcraft-theme"), t));
     let mut v = if t.dark() { Visuals::dark() } else { Visuals::light() };
     v.panel_fill = t.panel;
@@ -469,6 +672,9 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
     v.text_options.subpixel_binning = false;
     if !t.dark() {
         v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(0.75);
+    }
+    if t.mac {
+        mac_visuals(&mut v, &t);
     }
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {

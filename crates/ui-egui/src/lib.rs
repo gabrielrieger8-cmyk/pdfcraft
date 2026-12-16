@@ -559,6 +559,23 @@ pub struct PdfCraftApp {
     pub system_title_bar: bool,
     /// Whether the window currently has the app's header bar (`None` until the first frame).
     app_frame_shown: Option<bool>,
+    /// Preferences ▸ macOS style interface: one round close button at the right of the tab
+    /// strip, rounded menus and lists with the system blue highlight, hairline separators and,
+    /// where it is installed, the SF Pro interface font. Off by default on the desktop; on the
+    /// web it is on by default, without the close button and the installed font.
+    pub mac_style: bool,
+    /// Preferences ▸ Translucent tab strip: the strip is tinted instead of filled, so the desktop
+    /// behind the window shows through where the compositor blurs it. It needs a window created
+    /// with a transparent surface ([`Self::translucent_window`]), so a change takes effect at the
+    /// next start. Off by default.
+    pub glass_top: bool,
+    /// How opaque that tint is, in percent ([`theme::GLASS_OPACITY_MIN`] to 100).
+    pub glass_opacity: u8,
+    /// Whether the window was created with a transparent surface. The host sets it, once, from
+    /// the saved [`Self::glass_top`]; without it the tab strip stays opaque.
+    pub translucent_window: bool,
+    /// The interface style the context was last given (macOS style, the strip's alpha).
+    style_applied: Option<(bool, Option<u8>)>,
     pub password_prompt: Option<PasswordPrompt>,
     /// Copy of a whole document's text (#2639) whose pages are being read off the UI thread.
     document_copy: Option<DocumentCopy>,

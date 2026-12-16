@@ -50,6 +50,25 @@ impl PdfCraftApp {
             ("update_check_at_start", _) => {
                 self.update_check_at_start = value.parse::<bool>().map_err(|_| "update_check_at_start must be true or false")?;
             }
+            // `--mac-style true`, `--glass-top true`, `--glass-opacity 80`: the interface style
+            // preferences (Preferences ▸ Appearance). A headless host that wants the translucent
+            // strip drawn also sets `translucent_window`, as the desktop app does for its window.
+            ("mac-style" | "mac_style", _) => {
+                self.set_mac_style(value.parse::<bool>().map_err(|_| "mac-style must be true or false")?);
+            }
+            ("glass-top" | "glass_top", _) => {
+                self.set_glass_top(value.parse::<bool>().map_err(|_| "glass-top must be true or false")?);
+            }
+            ("glass-opacity" | "glass_opacity", _) => {
+                let percent = value.parse::<u8>().ok().filter(|p| (theme::GLASS_OPACITY_MIN..=100).contains(p));
+                self.set_glass_opacity(percent.ok_or("glass-opacity must be a whole number from 40 to 100")?);
+            }
+            ("translucent-window", _) => {
+                self.translucent_window = value.parse::<bool>().map_err(|_| "translucent-window must be true or false")?;
+                if let Some(ctx) = self.ctx.clone() {
+                    self.sync_interface_style(&ctx);
+                }
+            }
             ("scroll_speed", _) => {
                 self.scroll_speed = scroll_speed::ScrollSpeed::parse(value).ok_or("scroll_speed must be slow, normal, or fast")?;
             }

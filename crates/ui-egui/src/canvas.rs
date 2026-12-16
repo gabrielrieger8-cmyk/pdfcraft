@@ -3041,7 +3041,7 @@ fn shown_row(view: &DocView, rects: &[Rect]) -> Vec<usize> {
 /// ([`presentation_click_state`]).
 fn page_context_menu(resp: &egui::Response, presenting: bool, add: impl FnOnce(&mut egui::Ui)) {
     if !presenting {
-        resp.context_menu(add);
+        crate::widgets::context_menu(resp, add);
     }
 }
 

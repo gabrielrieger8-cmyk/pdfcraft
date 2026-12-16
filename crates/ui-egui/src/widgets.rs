@@ -23,7 +23,7 @@ fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(CornerRadius::same(if t.mac { 12 } else { 10 }))
         .inner_margin(egui::Margin::symmetric(DIALOG_PAD_X, DIALOG_PAD_Y))
         .shadow(ctx.global_style().visuals.window_shadow)
 }
@@ -778,6 +778,24 @@ pub fn icon_pill(ui: &mut egui::Ui, icon: &str, label: &str, primary: bool) -> R
     crate::icons::paint(ui, Rect::from_min_size(body.min + vec2(12.0, 7.0), vec2(16.0, 16.0)), icon, 15.0, text);
     ui.painter().text(body.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, text);
     theme::hand(resp)
+}
+
+/// A menu under `anchor` (a button's response), in the interface style of the day: egui's menu,
+/// or the macOS style one (see [`theme::mac_menu_style`]). Submenus follow it. For lists of
+/// commands; a pop-up of tool options (swatches, sliders) keeps `egui::Popup::menu`.
+pub fn menu(anchor: &egui::Response) -> egui::Popup<'_> {
+    egui::Popup::menu(anchor).style(theme::menu_style_for(&anchor.ctx))
+}
+
+/// A drop-down list (see [`craft_ui::ComboBox::from_id_salt`]) whose pop-up follows the
+/// interface style of the day: in the macOS style one its rows highlight like a menu's.
+pub fn combo<'a>(id_salt: impl egui::AsIdSalt) -> craft_ui::ComboBox<'a> {
+    craft_ui::ComboBox::from_id_salt(id_salt).popup_style(egui::style::StyleModifier::from(theme::combo_popup_style))
+}
+
+/// A context menu for `anchor`, in the interface style of the day (see [`menu`]).
+pub fn context_menu(anchor: &egui::Response, add_contents: impl FnOnce(&mut egui::Ui)) -> Option<egui::InnerResponse<()>> {
+    egui::Popup::context_menu(anchor).style(theme::menu_style_for(&anchor.ctx)).show(add_contents)
 }
 
 #[cfg(test)]

@@ -1783,7 +1783,7 @@ dependencies = [
 [[package]]
 name = "craft-web-host"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=fd5e2feff6ea25bed371a99cc732b3968d621505#fd5e2feff6ea25bed371a99cc732b3968d621505"
+source = "git+https://github.com/gabrielrieger8-cmyk/craft-libs.git?rev=144b5cdf1230c92847f2b1afcffad9ea6a86e30d#144b5cdf1230c92847f2b1afcffad9ea6a86e30d"
 dependencies = [
  "wasm-bindgen",
  "web-sys",
@@ -4938,6 +4938,7 @@ dependencies = [
  "pdfcraft-ui-egui",
  "pollster 1.0.1",
  "raw-window-handle",
+ "ron",
  "serde_json",
  "uds_windows",
  "wayland-client",
@@ -8947,7 +8948,6 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/storytold/winit.git?rev=a517b3846ee8457d84ee4975110bfda6797c44dc#a517b3846ee8457d84ee4975110bfda6797c44dc"
 dependencies = [
  "ahash",
  "android-activity",

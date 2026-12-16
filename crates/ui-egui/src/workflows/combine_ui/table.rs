@@ -140,7 +140,7 @@ fn heading(ui: &mut egui::Ui, t: &Tokens, key: SortKey, sort: Option<(SortKey, b
     let response = response
         .on_hover_cursor(if being_dragged { egui::CursorIcon::Grabbing } else { egui::CursorIcon::PointingHand })
         .on_hover_text(tl!("Click to sort, drag to move the column. Drag its edge to resize it."));
-    response.context_menu(|ui| {
+    crate::widgets::context_menu(&response, |ui| {
         if ui.button(tl!("Reset columns")).clicked() {
             event = Some(HeadingEvent::Reset);
             ui.close();
@@ -323,7 +323,7 @@ fn table_body(ui: &mut egui::Ui, context: TableBody<'_>) {
                     let response = row.response();
                     if f.lock.is_some() {
                         let at = response.rect.left_bottom();
-                        response.context_menu(|ui| {
+                        crate::widgets::context_menu(&response, |ui| {
                             if ui
                                 .add(egui::Button::image_and_text(icons::image("lock-open", 15.0, ui.visuals().text_color()), tl!("Unlock…")))
                                 .clicked()

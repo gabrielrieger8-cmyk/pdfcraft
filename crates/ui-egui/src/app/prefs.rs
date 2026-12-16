@@ -48,6 +48,63 @@ impl PdfCraftApp {
         }
     }
 
+    /// The strip's tint as the context should have it: the preference, where the window has a
+    /// transparent surface to show through.
+    pub fn glass_tint(&self) -> Option<u8> {
+        (self.glass_top && self.translucent_window).then_some(self.glass_opacity)
+    }
+
+    /// Give the context the interface style of the preferences (the macOS style, the translucent
+    /// tab strip) when it changed: the flags the theme reads, the fonts and the visuals.
+    pub(crate) fn sync_interface_style(&mut self, ctx: &egui::Context) {
+        let want = (self.mac_style, self.glass_tint());
+        if self.style_applied == Some(want) {
+            return;
+        }
+        let fonts_change = self.style_applied.is_none_or(|(mac, _)| mac != want.0) && (want.0 || self.style_applied.is_some());
+        theme::set_mac_style(ctx, want.0);
+        theme::set_glass(ctx, want.1);
+        if fonts_change {
+            theme::install_fonts_for(ctx, self.fonts_cjk);
+        }
+        theme::apply(ctx, self.theme);
+        self.style_applied = Some(want);
+    }
+
+    /// Sets the macOS style interface preference (Preferences ▸ Appearance).
+    pub fn set_mac_style(&mut self, on: bool) {
+        self.mac_style = on;
+        if let Some(ctx) = self.ctx.clone() {
+            self.sync_interface_style(&ctx);
+        }
+    }
+
+    /// Sets the translucent tab strip preference. It needs a window created for it, so it takes
+    /// effect at the next start; the opacity of a strip that is already translucent follows at
+    /// once.
+    pub fn set_glass_top(&mut self, on: bool) {
+        self.glass_top = on;
+        if let Some(ctx) = self.ctx.clone() {
+            self.sync_interface_style(&ctx);
+        }
+    }
+
+    /// Sets how opaque the translucent tab strip's tint is, in percent (clamped to
+    /// [`theme::GLASS_OPACITY_MIN`]..=100).
+    pub fn set_glass_opacity(&mut self, percent: u8) {
+        self.glass_opacity = percent.clamp(theme::GLASS_OPACITY_MIN, 100);
+        if let Some(ctx) = self.ctx.clone() {
+            self.sync_interface_style(&ctx);
+        }
+    }
+
+    /// Whether settings written by [`Self::persist`] ask for the translucent tab strip. The host
+    /// reads it before the window exists, because a transparent surface is chosen when the window
+    /// is created. Anything unreadable is "no".
+    pub fn persisted_glass_top(json: &str) -> bool {
+        serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["glass_top"].as_bool() == Some(true))
+    }
+
     /// The app-wide reading-colours preference: sets it and applies it to every open document,
     /// not just the active one (Preferences ▸ Reading colours, Acrobat's Replace Document
     /// Colors). A document the change actually touches re-renders.
@@ -182,6 +239,10 @@ impl PdfCraftApp {
         // The Print dialog's own paper sizes (print.page-setup).
         v["print_custom_papers"] = serde_json::json!(self.print_draft.custom_papers);
         v["show_page_edge_shadows"] = self.show_page_edge_shadows.into();
+        // The interface style (Preferences ▸ Appearance).
+        v["mac_style"] = self.mac_style.into();
+        v["glass_top"] = self.glass_top.into();
+        v["glass_opacity"] = serde_json::json!(self.glass_opacity);
         // Not `check_updates_at_start`: that key was an opt-in of its own, off unless chosen, and
         // settings written then would turn this off unasked.
         v["update_check_at_start"] = self.update_check_at_start.into();
@@ -292,6 +353,17 @@ impl PdfCraftApp {
         }
         if let Ok(preference) = serde_json::from_value::<ThemePreference>(v["theme"].clone()) {
             self.set_theme_preference(preference);
+        }
+        if let Some(on) = v["mac_style"].as_bool() {
+            self.mac_style = on;
+        }
+        if let Some(on) = v["glass_top"].as_bool() {
+            self.glass_top = on;
+        }
+        // Restored settings are untrusted: a number outside the range is brought into it, and
+        // anything that is not a number keeps the default.
+        if let Some(percent) = v["glass_opacity"].as_f64().filter(|p| p.is_finite()) {
+            self.glass_opacity = percent.clamp(f64::from(theme::GLASS_OPACITY_MIN), 100.0).round() as u8;
         }
         if let Ok(speed) = serde_json::from_value::<scroll_speed::ScrollSpeed>(v["scroll_speed"].clone()) {
             self.scroll_speed = speed;

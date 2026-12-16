@@ -400,6 +400,96 @@ fn hangul_candidates() -> Vec<PathBuf> {
     }
 }
 
+/// The San Francisco faces of the macOS style interface: the user's own files, read where they
+/// are installed, never embedded, shipped or copied (AGENTS.md §1.4). `PDFCRAFT_SYSTEM_FONTS=0`
+/// leaves them out, as it does every installed face.
+#[derive(Clone)]
+pub struct MacFaces {
+    pub regular: Arc<FontData>,
+    /// The medium and semibold weights, when they are installed too.
+    pub medium: Option<Arc<FontData>>,
+    pub semibold: Option<Arc<FontData>>,
+}
+
+/// The file names of each weight, most preferred first: the text cut, then the display cut.
+const SF_REGULAR: &[&str] = &["SF-Pro-Text-Regular.otf", "SF-Pro-Display-Regular.otf", "SF-Pro.ttf"];
+const SF_MEDIUM: &[&str] = &["SF-Pro-Text-Medium.otf", "SF-Pro-Display-Medium.otf"];
+const SF_SEMIBOLD: &[&str] = &["SF-Pro-Text-Semibold.otf", "SF-Pro-Text-Bold.otf", "SF-Pro-Display-Semibold.otf", "SF-Pro-Display-Bold.otf"];
+
+/// The San Francisco faces installed on this machine, read once per process; `None` when the
+/// regular weight is not installed or installed faces are turned off.
+pub fn mac_interface_faces() -> Option<MacFaces> {
+    static FACES: OnceLock<Option<MacFaces>> = OnceLock::new();
+    FACES
+        .get_or_init(|| {
+            if std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0") {
+                return None;
+            }
+            mac_faces_in(&user_font_dirs())
+        })
+        .clone()
+}
+
+/// The folders people install fonts in, the user's own first.
+fn user_font_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let home = std::env::home_dir();
+    if cfg!(target_os = "macos") {
+        dirs.extend(home.iter().map(|h| h.join("Library/Fonts")));
+        dirs.push(PathBuf::from("/Library/Fonts"));
+    } else if cfg!(windows) {
+        dirs.extend(std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Microsoft/Windows/Fonts")));
+        dirs.push(windows_fonts());
+    } else {
+        let data =
+            std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".local/share")));
+        dirs.extend(data.map(|d| d.join("fonts")));
+        dirs.extend(home.iter().map(|h| h.join(".fonts")));
+        dirs.extend(["/usr/local/share/fonts", "/usr/share/fonts"].map(PathBuf::from));
+    }
+    dirs
+}
+
+/// [`mac_interface_faces`] for the font folders `dirs`.
+fn mac_faces_in(dirs: &[PathBuf]) -> Option<MacFaces> {
+    let face = |files: &[&str]| installed_in(dirs, files).iter().find_map(|path| read_primary(path));
+    Some(MacFaces { regular: face(SF_REGULAR)?, medium: face(SF_MEDIUM), semibold: face(SF_SEMIBOLD) })
+}
+
+/// Where `files` are in the font folders `dirs` or one folder below them (packages and manual
+/// installs keep a family in a folder of its own), in the order of `files`.
+fn installed_in(dirs: &[PathBuf], files: &[&str]) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for dir in dirs {
+        folders.push(dir.clone());
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        // A font folder holds a few dozen families; the cap is against a pathological one.
+        let mut below: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).take(4096).collect();
+        below.sort();
+        folders.extend(below);
+    }
+    let mut found = Vec::new();
+    for file in files {
+        found.extend(folders.iter().map(|f| f.join(file)).filter(|p| p.is_file()));
+    }
+    found
+}
+
+/// A face that leads a family: one that parses and has Latin letters, placed as the embedded
+/// primary faces are (no fallback alignment).
+fn read_primary(path: &Path) -> Option<Arc<FontData>> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let index = face_with(&bytes, 'A')?;
+    let mut data = FontData::from_owned(bytes);
+    data.index = index;
+    log::info!("interface font (macOS style): {} (face {index})", path.display());
+    Some(Arc::new(data))
+}
+
 fn windows_fonts() -> PathBuf {
     let dir = std::env::var_os("WINDIR").or_else(|| std::env::var_os("SystemRoot")).map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     dir.join("Fonts")

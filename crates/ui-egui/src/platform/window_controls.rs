@@ -113,6 +113,51 @@ pub fn buttons(ui: &mut egui::Ui, buttons: &[Button]) {
     }
 }
 
+/// The macOS style interface no longer draws a window close button (2026-11-20, asked: "remove the
+/// button from the craft apps"): the Qt apps of the gr08 desktop have none under Hyprland, and the
+/// window closes with the compositor's shortcut. Flip this to `true` to bring the button back.
+pub const MAC_CLOSE_BUTTON: bool = false;
+
+/// The diameter of the macOS style close button, and the square it is hit in.
+pub const MAC_CLOSE: f32 = 12.0;
+pub const MAC_CLOSE_HIT: f32 = MAC_CLOSE + 8.0;
+
+/// The window's close button in the macOS style interface, drawn by the app at the right end of
+/// the tab strip on every desktop but macOS (there AppKit draws its own window buttons): round
+/// and red. Its cross shows while the pointer is over it, and it goes grey while the window is
+/// in the background. It closes the window the way the desktop's own button does, so unsaved
+/// documents still ask first.
+pub fn mac_close(ui: &mut egui::Ui) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let label = tl!("Close");
+    let (hit, response) = ui.allocate_exact_size(Vec2::splat(MAC_CLOSE_HIT), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    if ui.is_rect_visible(hit) {
+        let c = hit.center();
+        let over = response.hovered();
+        let focused = ui.ctx().input(|i| i.viewport().focused.unwrap_or(true));
+        let idle = if t.dark() { Color32::from_gray(0x5A) } else { Color32::from_gray(0xCE) };
+        let fill = if focused || over { Color32::from_rgb(0xFF, 0x5F, 0x57) } else { idle };
+        let fill = if response.is_pointer_button_down_on() { fill.gamma_multiply(0.8) } else { fill };
+        let painter = ui.painter();
+        painter.circle_filled(c, MAC_CLOSE / 2.0, fill);
+        painter.circle_stroke(c, MAC_CLOSE / 2.0 - 0.25, Stroke::new(0.5, Color32::from_black_alpha(if t.dark() { 70 } else { 40 })));
+        if response.has_focus() {
+            painter.circle_stroke(c, MAC_CLOSE / 2.0 + 2.0, Stroke::new(1.0, t.accent));
+        }
+        if over {
+            let ink = Stroke::new(1.2, Color32::from_black_alpha(150));
+            let r = 2.4;
+            painter.line_segment([c + Vec2::new(-r, -r), c + Vec2::new(r, r)], ink);
+            painter.line_segment([c + Vec2::new(-r, r), c + Vec2::new(r, -r)], ink);
+        }
+    }
+    if response.clicked() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    response.on_hover_text(label)
+}
+
 /// Adwaita's look: a round wash of the text colour, stronger on hover and press, and a 16-point
 /// symbolic glyph drawn with lines (no icon files).
 fn paint(painter: &egui::Painter, rect: Rect, button: Button, maximized: bool, t: &Tokens, response: &egui::Response) {

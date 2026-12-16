@@ -76,7 +76,7 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let (tab_h, button) = if mac { (MAC_TITLE_BAR - 2.0, 24.0) } else { (TAB_HEIGHT, STRIP_BUTTON) };
     egui::Panel::top("tab_strip")
         .exact_size(if mac { MAC_TITLE_BAR } else { TAB_STRIP })
-        .frame(egui::Frame::NONE.fill(t.titlebar).inner_margin(egui::Margin { left, right, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.top_fill()).inner_margin(egui::Margin { left, right, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
             app.panes.main_strip = Some(full);
@@ -90,10 +90,17 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             }
             // GNOME on Wayland: the strip is the header bar, with the window buttons at its ends.
             let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
+            // The macOS style interface has one window button, its own close button at the right
+            // end of the strip, in place of the desktop's layout; on macOS AppKit draws the lights.
+            // On the web there is no window to close: the browser tab, or the host's frame, owns it.
+            // `mac_chrome` still hides the desktop's own window buttons; the close button itself is
+            // switched off (`window_controls::MAC_CLOSE_BUTTON`).
+            let mac_chrome = t.mac && !cfg!(any(target_os = "macos", target_arch = "wasm32")) && !fullscreen;
+            let mac_close = window_controls::MAC_CLOSE_BUTTON && mac_chrome;
             let controls = app
                 .window_controls
                 .clone()
-                .filter(|_| app.draws_window_frame() && !fullscreen)
+                .filter(|_| app.draws_window_frame() && !fullscreen && !mac_chrome)
                 .unwrap_or_else(|| window_controls::Layout { left: Vec::new(), right: Vec::new() });
             ui.allocate_ui_with_layout(ui.available_size_before_wrap(), row, |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -112,7 +119,8 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 let controls_width = ui.fonts_mut(|f| f.layout_no_wrap("Discord".into(), theme::medium(13.0), t.text).size().x)
                     + 3.0 * button
                     + 54.0
-                    + window_controls::width(&controls.right);
+                    + window_controls::width(&controls.right)
+                    + if mac_close { window_controls::MAC_CLOSE_HIT + 6.0 } else { 0.0 };
                 // Open stays in sight after the tabs: its icon, text and padding, and the gaps around it.
                 let open_width = ui.fonts_mut(|f| f.layout_no_wrap(tl!("Open").into(), theme::medium(13.0), t.text).size().x) + 38.0 + 12.0;
                 let mut tabs_width = (ui.available_width() - controls_width - open_width).max(0.0);
@@ -213,7 +221,7 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                                 if changed && app.active == Some(i) && !app.combine_showing() {
                                     response.scroll_to_me(Some(Align::Center));
                                 }
-                                response.context_menu(|ui| tab_menu(app, ui, i, &mut action));
+                                crate::widgets::context_menu(&response, |ui| tab_menu(app, ui, i, &mut action));
                                 // Double-clicking the tab's name renames its file, as in Finder and File Explorer.
                                 if response.double_clicked() && cfg!(not(target_arch = "wasm32")) && doc.path.is_some() {
                                     action = Some(crate::tab_context::Action::Rename(app.views[i].id));
@@ -304,6 +312,10 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         });
                         ui.add_space(window_controls::SIDE_GAP - 4.0);
                     }
+                    if mac_close {
+                        window_controls::mac_close(ui);
+                        ui.add_space(2.0);
+                    }
                     if icons::button(ui, "settings", button, false, tl!("Preferences")).clicked() {
                         app.execute("app.preferences");
                     }
@@ -322,7 +334,10 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                             ThemePreference::Dark => "view.theme.system",
                         });
                     }
-                    egui::Popup::context_menu(&response).id(response.id.with("theme_menu")).show(|ui| appearance_menu(app, ui));
+                    egui::Popup::context_menu(&response)
+                        .id(response.id.with("theme_menu"))
+                        .style(theme::menu_style_for(ui.ctx()))
+                        .show(|ui| appearance_menu(app, ui));
                     if icons::button(ui, "circle-help", button, false, tl!("Keyboard shortcuts")).clicked() {
                         app.dialog = Some(Dialog::Shortcuts);
                     }
@@ -510,7 +525,7 @@ pub(crate) fn pane_tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: Re
         if response.dragged() || response.drag_stopped() {
             dragged = Some((i, response.drag_stopped()));
         }
-        response.context_menu(|ui| tab_menu(app, ui, i, &mut action));
+        crate::widgets::context_menu(&response, |ui| tab_menu(app, ui, i, &mut action));
         if response.clicked() {
             app.active = Some(i);
             app.combine_tab.focused = false;
@@ -756,7 +771,7 @@ pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         tl!(modes.iter().find(|(m, _)| *m == app.mode).map_or("All tools", |(_, l)| *l))
                     };
                     let resp = widgets::ghost_button(ui, "chevron-down", current);
-                    egui::Popup::menu(&resp).show(|ui| {
+                    widgets::menu(&resp).show(|ui| {
                         ui.set_min_width(160.0);
                         for (mode, label) in modes {
                             if ui.add(egui::Button::selectable(app.mode == mode, tl!(label))).clicked() {
@@ -882,7 +897,7 @@ pub fn right_rail(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 // Between rotate and zoom, as in Acrobat. Its command runs once `view` is free.
                 let tip = crate::i18n::fmt(tl!("Page display: {layout}"), &[("layout", tl!(view.layout.label()))]);
                 let resp = icons::button(ui, view.layout.icon(), 32.0, false, &tip);
-                page_display = egui::Popup::menu(&resp)
+                page_display = widgets::menu(&resp)
                     .show(|ui| {
                         ui.set_min_width(220.0);
                         rail_view_menu(ui, view)
